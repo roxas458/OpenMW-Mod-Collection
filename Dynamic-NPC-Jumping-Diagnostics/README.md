@@ -1,0 +1,2 @@
+# Native Jump Validation 0.1.1
+Disable the original mod. Add this directory and enable DNJTest.omwscripts. Use a disposable save near Fargoth in Seyda Neen on level ground. Three attempts at 5-second intervals, AI restored after each two-second observation. Search openmw.log for DNJ TEST. Observe animation manually. Do not save during testing; reload the original save afterward. Runtime unverified.
