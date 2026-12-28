@@ -5,6 +5,15 @@ local util = require('openmw.util')
 local I = require('openmw.interfaces')
 local elapsed, blocked, cooldown = 0, 0, 0
 local previous, previousCell
+local flight, disabled
+local function restore()
+    if disabled then
+        self.controls.jump = false
+        self:enableAI(true)
+        disabled = false
+    end
+    flight = nil
+end
 local anchor, attempts = nil, 0
 local function ray(a,b)
     return nearby.castRay(a,b,{ignore=self.object})
@@ -34,6 +43,26 @@ local function inCombat()
 end
 local function update(dt)
     cooldown = math.max(0,cooldown-dt)
+    if flight then
+        flight.time = flight.time + dt
+        if not self:isActive() or Actor.isDead(self.object) or self.cell ~= flight.cell or Actor.isSwimming(self.object) then
+            restore()
+            return
+        end
+        local c = self.controls
+        c.jump = false
+        c.movement = flight.movement
+        c.sideMovement = 0
+        c.run = flight.run
+        local grounded = Actor.isOnGround(self.object)
+        flight.air = flight.air or not grounded
+        if (flight.air and grounded) or (not flight.air and flight.time >= 0.4) or flight.time >= 3 then
+            print('[Dynamic NPC Jumping] Jump finished; airborne='..tostring(flight.air))
+            restore()
+            previous, previousCell, blocked = nil, nil, 0
+        end
+        return
+    end
     elapsed = elapsed+dt
     if elapsed < 0.5 then return end
     local sample = math.min(elapsed,0.5)
@@ -71,7 +100,14 @@ local function update(dt)
         if clearLanding(pos) then
             anchor = anchor or pos
             attempts = attempts + 1
-            c.jump=true
+            flight = {time=0,air=false,cell=cell,movement=c.movement,run=c.run}
+            self:enableAI(false)
+            disabled = true
+            c.movement = flight.movement
+            c.sideMovement = 0
+            c.run = flight.run
+            c.jump = true
+            print('[Dynamic NPC Jumping] Native forward jump requested')
             cooldown=5
         end
     end
@@ -82,6 +118,8 @@ local function safeUpdate(dt)
     local ok, err = pcall(update, dt)
     if not ok then
         failed = true
+        local restored, restoreError = pcall(restore)
+        if not restored then print('[Dynamic NPC Jumping] AI restore error: '..tostring(restoreError)) end
         print('[Dynamic NPC Jumping] Disabled for actor: '..tostring(err))
     end
 end
