@@ -1,9 +1,9 @@
-# Dynamic NPC Jumping 0.1.0
+# Dynamic NPC Jumping 0.2.0 Experimental
 
-Experimental Lua prototype targeting OpenMW 0.51–0.52. Detects blocked forward movement and probes low obstacles, overhead clearance and landing surfaces. Running NPCs react sooner. Standard AI remains enabled.
+Native Lua jump requests with temporary AI override, fatigue and acrobatics gates, obstacle and landing probes, actor clearance and cooldowns. No teleportation or levitation.
 
 ## Installation
-Add this directory as a data directory in OpenMW Launcher and enable DynamicNPCJumping.omwscripts. Use a separate test save.
+Add this directory as a data directory and enable DynamicNPCJumping.omwscripts. Disable DNJTest.omwscripts. Use a disposable save.
 
-## Limitations
-Not runtime tested. Ray probes are heuristic, not a guarantee of safe landing. NPC physics or AI may ignore jump requests. Combat-specific AI is not implemented. Test both engine versions, low obstacles, walls, cliffs, swimming, running and ordinary AI. Check openmw.log for errors.
+## Validation
+Target OpenMW 0.51 and 0.52. Only the separate 0.1.1 diagnostic jump has been observed in game. This integration is untested. Check openmw.log for Dynamic NPC Jumping messages. Test combat pursuit, low obstacles, walls, cliffs, crowds, swimming and cell transitions. Landing probes are heuristic, not a safety guarantee. Do not save during testing.
