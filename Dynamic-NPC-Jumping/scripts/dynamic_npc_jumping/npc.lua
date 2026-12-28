@@ -10,8 +10,8 @@ local flight, disabled
 local function restore()
     if disabled then
         self:enableAI(true)
-        self.controls.jump = false
         disabled = false
+        self.controls.jump = false
     end
     flight = nil
 end
@@ -68,6 +68,7 @@ local function inCombat()
     end)()
 end
 local function update(dt)
+    if dt <= 0 then return end
     cooldown = math.max(0,cooldown-dt)
     if flight then
         flight.time = flight.time + dt
@@ -142,7 +143,10 @@ local function update(dt)
 end
 local failed = false
 local function safeUpdate(dt)
-    if failed then return end
+    if failed then
+        if disabled then pcall(restore) end
+        return
+    end
     local ok, err = pcall(update, dt)
     if not ok then
         failed = true
@@ -151,7 +155,22 @@ local function safeUpdate(dt)
         print('[Dynamic NPC Jumping] Disabled for actor: '..tostring(err))
     end
 end
-return {engineHandlers={onUpdate=safeUpdate,onInactive=function()
-    if disabled then pcall(restore) end
+local function reset()
+    if disabled then
+        local ok, err = pcall(restore)
+        if not ok then print('[Dynamic NPC Jumping] Cleanup: '..tostring(err)) end
+    end
     previous, previousCell, blocked = nil, nil, 0
-end}}
+    anchor, attempts, elapsed, cooldown = nil, 0, 0, 5
+end
+return {engineHandlers={
+    onUpdate=safeUpdate,
+    onInactive=reset,
+    onActive=reset,
+    onTeleported=reset,
+    onSave=function() return {ownedAI=disabled == true} end,
+    onLoad=function(data)
+        disabled = data and data.ownedAI == true
+        reset()
+    end
+}}
