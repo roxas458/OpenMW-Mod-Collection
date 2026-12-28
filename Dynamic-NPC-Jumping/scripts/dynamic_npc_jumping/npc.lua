@@ -48,11 +48,11 @@ local function update(dt)
     if oldCell ~= cell then
         anchor, attempts, blocked = nil, 0, 0
     end
-    if anchor and (pos-anchor):length() > 96 then
+    if anchor and ((pos.x-anchor.x)^2 + (pos.y-anchor.y)^2) > 9216 then
         anchor, attempts = nil, 0
     end
     local c = self.controls
-    if not old or oldCell ~= cell or not self:isActive() or Actor.isDead(self.object)
+    if not old or oldCell ~= cell or Actor.isDead(self.object)
         or (Actor.canMove and not Actor.canMove(self.object))
         or not Actor.isOnGround(self.object) or Actor.isSwimming(self.object)
         or c.sneak or c.movement < 0.5 or math.abs(c.sideMovement)>0.25 then
@@ -76,4 +76,13 @@ local function update(dt)
         end
     end
 end
-return {engineHandlers={onUpdate=update}}
+local failed = false
+local function safeUpdate(dt)
+    if failed then return end
+    local ok, err = pcall(update, dt)
+    if not ok then
+        failed = true
+        print('[Dynamic NPC Jumping] Disabled for actor: '..tostring(err))
+    end
+end
+return {engineHandlers={onUpdate=safeUpdate}}
