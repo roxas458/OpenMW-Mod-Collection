@@ -2,6 +2,7 @@ local self = require('openmw.self')
 local Actor = require('openmw.types').Actor
 local nearby = require('openmw.nearby')
 local util = require('openmw.util')
+local I = require('openmw.interfaces')
 local elapsed, blocked, cooldown = 0, 0, 0
 local previous, previousCell
 local anchor, attempts = nil, 0
@@ -9,7 +10,7 @@ local function ray(a,b)
     return nearby.castRay(a,b,{ignore=self.object})
 end
 local function clearLanding(pos)
-    local forward = self.rotation * util.vector3(0,1,0)
+    local forward = self.rotation:apply(util.vector3(0,1,0))
     local function point(d,h)
         return pos + util.vector3(forward.x*d,forward.y*d,h)
     end
@@ -25,12 +26,22 @@ local function clearLanding(pos)
     end
     return true
 end
+local function inCombat()
+    return I.AI and I.AI.getActivePackage and (function()
+        local package = I.AI.getActivePackage()
+        return package and package.type == 'Combat'
+    end)()
+end
 local function update(dt)
     cooldown = math.max(0,cooldown-dt)
     elapsed = elapsed+dt
     if elapsed < 0.5 then return end
     local sample = math.min(elapsed,0.5)
     elapsed = 0
+    if not self:isActive() then
+        previous, previousCell, blocked = nil, nil, 0
+        return
+    end
     local pos, cell = self.position,self.cell
     local old, oldCell = previous,previousCell
     previous,previousCell = pos,cell
@@ -54,7 +65,7 @@ local function update(dt)
     else
         blocked=0
     end
-    if blocked >= (c.run and 1 or 1.5) and cooldown==0 and attempts < 2 then
+    if blocked >= (inCombat() and 1 or 1.5) and cooldown==0 and attempts < 2 then
         blocked=0
         cooldown=2
         if clearLanding(pos) then
