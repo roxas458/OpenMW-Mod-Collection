@@ -4,6 +4,7 @@ local nearby = require('openmw.nearby')
 local util = require('openmw.util')
 local elapsed, blocked, cooldown = 0, 0, 0
 local previous, previousCell
+local anchor, attempts = nil, 0
 local function ray(a,b)
     return nearby.castRay(a,b,{ignore=self.object})
 end
@@ -33,8 +34,15 @@ local function update(dt)
     local pos, cell = self.position,self.cell
     local old, oldCell = previous,previousCell
     previous,previousCell = pos,cell
+    if oldCell ~= cell then
+        anchor, attempts, blocked = nil, 0, 0
+    end
+    if anchor and (pos-anchor):length() > 96 then
+        anchor, attempts = nil, 0
+    end
     local c = self.controls
     if not old or oldCell ~= cell or not self:isActive() or Actor.isDead(self.object)
+        or (Actor.canMove and not Actor.canMove(self.object))
         or not Actor.isOnGround(self.object) or Actor.isSwimming(self.object)
         or c.sneak or c.movement < 0.5 or math.abs(c.sideMovement)>0.25 then
         blocked=0
@@ -46,10 +54,12 @@ local function update(dt)
     else
         blocked=0
     end
-    if blocked >= (c.run and 1 or 1.5) and cooldown==0 then
+    if blocked >= (c.run and 1 or 1.5) and cooldown==0 and attempts < 2 then
         blocked=0
         cooldown=2
         if clearLanding(pos) then
+            anchor = anchor or pos
+            attempts = attempts + 1
             c.jump=true
             cooldown=5
         end
