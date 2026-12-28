@@ -9,8 +9,8 @@ local previous, previousCell
 local flight, disabled
 local function restore()
     if disabled then
-        self.controls.jump = false
         self:enableAI(true)
+        self.controls.jump = false
         disabled = false
     end
     flight = nil
@@ -39,10 +39,19 @@ local function clearLanding(pos, budget)
     end
     local obstacle = ray(point(0,12),point(64,12))
     if not obstacle.hit then return false end
+    if obstacle.hitObject and Actor.objectIsInstance(obstacle.hitObject) then return false end
+    for _,actor in ipairs(nearby.actors) do
+        if actor ~= self.object then
+            local delta = actor.position-pos
+            local along = delta.x*x+delta.y*y
+            local side = -delta.x*y+delta.y*x
+            if along > 0 and along < 160 and math.abs(side)<40 and math.abs(delta.z)<128 then return false end
+        end
+    end
     if ray(point(0,budget),point(80,budget)).hit then return false end
     for _,w in ipairs({-16,0,16}) do
         if ray(point(0,96,w),point(112,96,w)).hit then return false end
-        for _,d in ipairs({80,112}) do
+        for _,d in ipairs({80,112,144,176}) do
             local ground = ray(point(d,64,w),point(d,-24,w))
             if not ground.hit or not ground.hitPos then return false end
             local dz = ground.hitPos.z-pos.z
@@ -71,6 +80,7 @@ local function update(dt)
         c.movement = flight.movement
         c.sideMovement = 0
         c.run = flight.run
+        c.yawChange = 0
         local grounded = Actor.isOnGround(self.object)
         flight.air = flight.air or not grounded
         if (flight.air and grounded) or (not flight.air and flight.time >= 0.4) or flight.time >= 3 then
@@ -111,7 +121,7 @@ local function update(dt)
     else
         blocked=0
     end
-    if blocked >= (inCombat() and 1 or 1.5) and cooldown==0 and attempts < 2 then
+    if blocked >= (inCombat() and 0.75 or 1.5) and cooldown==0 and attempts < 2 then
         blocked=0
         cooldown=2
         local budget = jumpBudget()
@@ -119,8 +129,8 @@ local function update(dt)
             anchor = anchor or pos
             attempts = attempts + 1
             flight = {time=0,air=false,cell=cell,movement=c.movement,run=c.run}
-            self:enableAI(false)
             disabled = true
+            self:enableAI(false)
             c.movement = flight.movement
             c.sideMovement = 0
             c.run = flight.run
@@ -141,4 +151,7 @@ local function safeUpdate(dt)
         print('[Dynamic NPC Jumping] Disabled for actor: '..tostring(err))
     end
 end
-return {engineHandlers={onUpdate=safeUpdate}}
+return {engineHandlers={onUpdate=safeUpdate,onInactive=function()
+    if disabled then pcall(restore) end
+    previous, previousCell, blocked = nil, nil, 0
+end}}
