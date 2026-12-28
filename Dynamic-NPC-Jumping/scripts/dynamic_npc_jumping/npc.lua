@@ -1,33 +1,58 @@
 local self = require('openmw.self')
-local types = require('openmw.types')
-
-local interval, cooldown = 0.5, 5
-local elapsed, blocked, remaining = 0, 0, 0
-local previous
+local Actor = require('openmw.types').Actor
+local nearby = require('openmw.nearby')
+local util = require('openmw.util')
+local elapsed, blocked, cooldown = 0, 0, 0
+local previous, previousCell
+local function ray(a,b)
+    return nearby.castRay(a,b,{ignore=self.object})
+end
+local function clearLanding(pos)
+    local forward = self.rotation * util.vector3(0,1,0)
+    local function point(d,h)
+        return pos + util.vector3(forward.x*d,forward.y*d,h)
+    end
+    if not ray(point(0,24),point(72,24)).hit then return false end
+    if ray(point(0,72),point(112,72)).hit then return false end
+    if ray(point(0,128),point(112,128)).hit then return false end
+    for _,d in ipairs({96,112,128}) do
+        local ground = ray(point(d,64),point(d,-24))
+        if not ground.hit or not ground.hitPos then return false end
+        local dz = ground.hitPos.z-pos.z
+        if dz < -24 or dz > 32 then return false end
+        if ray(point(d,dz+8),point(d,dz+128)).hit then return false end
+    end
+    return true
+end
 local function update(dt)
-    remaining = math.max(0, remaining - dt)
-    elapsed = elapsed + dt
-    if elapsed < interval then return end
-    local sample = elapsed
+    cooldown = math.max(0,cooldown-dt)
+    elapsed = elapsed+dt
+    if elapsed < 0.5 then return end
+    local sample = math.min(elapsed,0.5)
     elapsed = 0
-    local pos = self.position
-    local old = previous
-    previous = pos
+    local pos, cell = self.position,self.cell
+    local old, oldCell = previous,previousCell
+    previous,previousCell = pos,cell
     local c = self.controls
-    if not old or types.Actor.isDead(self) or not types.Actor.isOnGround(self) or c.sneak or math.abs(c.movement) < 0.5 then
-        blocked = 0
+    if not old or oldCell ~= cell or not self:isActive() or Actor.isDead(self.object)
+        or not Actor.isOnGround(self.object) or Actor.isSwimming(self.object)
+        or c.sneak or c.movement < 0.5 or math.abs(c.sideMovement)>0.25 then
+        blocked=0
         return
     end
-    local dx, dy = pos.x - old.x, pos.y - old.y
-    if dx * dx + dy * dy < 16 and math.abs(pos.z - old.z) < 8 then
-        blocked = blocked + sample
+    local dx,dy=pos.x-old.x,pos.y-old.y
+    if dx*dx+dy*dy<16 and math.abs(pos.z-old.z)<8 then
+        blocked=blocked+sample
     else
-        blocked = 0
+        blocked=0
     end
-    if blocked >= 1.5 and remaining == 0 then
-        c.jump = true
-        blocked = 0
-        remaining = cooldown
+    if blocked >= (c.run and 1 or 1.5) and cooldown==0 then
+        blocked=0
+        cooldown=2
+        if clearLanding(pos) then
+            c.jump=true
+            cooldown=5
+        end
     end
 end
-return { engineHandlers = { onUpdate = update } }
+return {engineHandlers={onUpdate=update}}
