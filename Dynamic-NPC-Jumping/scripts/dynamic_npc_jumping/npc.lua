@@ -1,5 +1,6 @@
 local self = require('openmw.self')
-local Actor = require('openmw.types').Actor
+local types = require('openmw.types')
+local Actor = types.Actor
 local nearby = require('openmw.nearby')
 local util = require('openmw.util')
 local I = require('openmw.interfaces')
@@ -18,20 +19,36 @@ local anchor, attempts = nil, 0
 local function ray(a,b)
     return nearby.castRay(a,b,{ignore=self.object})
 end
-local function clearLanding(pos)
-    local forward = self.rotation:apply(util.vector3(0,1,0))
-    local function point(d,h)
-        return pos + util.vector3(forward.x*d,forward.y*d,h)
+local function jumpBudget()
+    local fatigue = Actor.stats.dynamic.fatigue(self.object)
+    local ratio = fatigue.current / math.max(1, fatigue.base)
+    if ratio < 0.25 then return nil end
+    local skill = types.NPC.stats.skills.acrobatics(self.object).modified
+    local capacity = Actor.getCapacity(self.object)
+    if capacity <= 0 or Actor.getEncumbrance(self.object) >= capacity then return nil end
+    return math.min(48, 16 + math.max(0,math.min(100,skill))*0.32) * math.min(1,ratio)
+end
+local function clearLanding(pos, budget)
+    local forward = self.rotation * util.vector3(0,1,0)
+    local len = math.sqrt(forward.x^2+forward.y^2)
+    if len < 0.01 then return false end
+    local x,y = forward.x/len,forward.y/len
+    local function point(d,h,w)
+        w=w or 0
+        return pos + util.vector3(x*d-y*w,y*d+x*w,h)
     end
-    if not ray(point(0,24),point(72,24)).hit then return false end
-    if ray(point(0,72),point(112,72)).hit then return false end
-    if ray(point(0,128),point(112,128)).hit then return false end
-    for _,d in ipairs({96,112,128}) do
-        local ground = ray(point(d,64),point(d,-24))
-        if not ground.hit or not ground.hitPos then return false end
-        local dz = ground.hitPos.z-pos.z
-        if dz < -24 or dz > 32 then return false end
-        if ray(point(d,dz+8),point(d,dz+128)).hit then return false end
+    local obstacle = ray(point(0,12),point(64,12))
+    if not obstacle.hit then return false end
+    if ray(point(0,budget),point(80,budget)).hit then return false end
+    for _,w in ipairs({-16,0,16}) do
+        if ray(point(0,96,w),point(112,96,w)).hit then return false end
+        for _,d in ipairs({80,112}) do
+            local ground = ray(point(d,64,w),point(d,-24,w))
+            if not ground.hit or not ground.hitPos then return false end
+            local dz = ground.hitPos.z-pos.z
+            if dz < -24 or dz > budget then return false end
+            if ray(point(d,dz+8,w),point(d,dz+128,w)).hit then return false end
+        end
     end
     return true
 end
@@ -97,7 +114,8 @@ local function update(dt)
     if blocked >= (inCombat() and 1 or 1.5) and cooldown==0 and attempts < 2 then
         blocked=0
         cooldown=2
-        if clearLanding(pos) then
+        local budget = jumpBudget()
+        if budget and clearLanding(pos,budget) then
             anchor = anchor or pos
             attempts = attempts + 1
             flight = {time=0,air=false,cell=cell,movement=c.movement,run=c.run}
